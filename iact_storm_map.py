@@ -49,6 +49,108 @@ if "urlopen" in globals():
     urlopen = _smart_urlopen
 
 
+import io as _io, json as _j, time as _t, threading as _th, urllib.request as _uq, urllib.parse as _up
+_C, _L, _T, _OP = {}, _th.Lock(), 0.0, _uq.build_opener()
+
+class _R:
+    def __init__(s, d, u=""): s._b, s.url, s.status, s.headers = _io.BytesIO(d), u, 200, {}
+    def read(s, *a): return s._b.read(*a)
+    def readline(s, *a): return s._b.readline(*a)
+    def readlines(s, *a): return s._b.readlines(*a)
+    def getcode(s): return 200
+    def geturl(s): return s.url
+    def info(s): return {}
+    def close(s): s._b.close()
+    def __enter__(s): return s
+    def __exit__(s, *a): s.close()
+
+def _met(u):
+    q = _up.parse_qs(_up.urlparse(u).query)
+    la = float(q.get("latitude", ["4.18"])[0])
+    lo = float(q.get("longitude", ["73.51"])[0])
+    rq = _uq.Request(
+        f"https://api.met.no/weatherapi/locationforecast/2.0/compact?lat={la:.4f}&lon={lo:.4f}",
+        headers={"User-Agent": "IACT-Maldives-StormMap/1.0 (infor.hussainsalah@gmail.com)"}
+    )
+    ts = _j.loads(_OP.open(rq, timeout=15).read().decode("utf-8"))["properties"]["timeseries"]
+    c = ts[0]["data"]["instant"]["details"]
+    rn = ts[0]["data"].get("next_1_hours", {}).get("details", {}).get("precipitation_amount", 0.0)
+    tp = c.get("air_temperature", 29.0)
+    wd = round(c.get("wind_speed", 4.0) * 3.6, 1)
+    gs = round(c.get("wind_speed_of_gust", c.get("wind_speed", 4.0) * 1.3) * 3.6, 1)
+    dr = c.get("wind_from_direction", 90.0)
+    hm = c.get("relative_humidity", 78.0)
+    pr = c.get("air_pressure_at_sea_level", 1010.0)
+    cl = c.get("cloud_area_fraction", 40.0)
+    wc = 95 if rn > 5.0 else (61 if rn > 0.3 else (3 if cl > 65 else 1))
+    nw = ts[0]["time"][:16]
+    sl = ts[:24]
+    ht = [x["time"][:16] for x in sl]
+    hp = [x["data"]["instant"]["details"].get("air_temperature", tp) for x in sl]
+    hh = [x["data"]["instant"]["details"].get("relative_humidity", hm) for x in sl]
+    hr = [x["data"].get("next_1_hours", {}).get("details", {}).get("precipitation_amount", 0.0) for x in sl]
+    hw = [round(x["data"]["instant"]["details"].get("wind_speed", 4.0) * 3.6, 1) for x in sl]
+    hd = [x["data"]["instant"]["details"].get("wind_from_direction", dr) for x in sl]
+    hc = [x["data"]["instant"]["details"].get("cloud_area_fraction", cl) for x in sl]
+    hpr = [x["data"]["instant"]["details"].get("air_pressure_at_sea_level", pr) for x in sl]
+    hwc = [61 if r > 0.3 else 2 for r in hr]
+    return _j.dumps({
+        "latitude": la, "longitude": lo,
+        "current": {
+            "time": nw, "temperature_2m": tp, "apparent_temperature": tp,
+            "relative_humidity_2m": hm, "precipitation": rn, "rain": rn, "showers": 0.0,
+            "weather_code": wc, "cloud_cover": cl, "pressure_msl": pr, "surface_pressure": pr,
+            "wind_speed_10m": wd, "wind_direction_10m": dr, "wind_gusts_10m": gs, "is_day": 1
+        },
+        "current_weather": {
+            "time": nw, "temperature": tp, "windspeed": wd,
+            "winddirection": dr, "weathercode": wc, "is_day": 1
+        },
+        "hourly": {
+            "time": ht, "temperature_2m": hp, "relative_humidity_2m": hh,
+            "precipitation_probability": [80 if r > 0.3 else 15 for r in hr],
+            "precipitation": hr, "rain": hr, "weather_code": hwc,
+            "cloud_cover": hc, "pressure_msl": hpr, "wind_speed_10m": hw,
+            "wind_direction_10m": hd, "wind_gusts_10m": [round(w * 1.3, 1) for w in hw]
+        },
+        "daily": {
+            "time": [nw[:10]], "weather_code": [wc],
+            "temperature_2m_max": [max(hp) if hp else tp],
+            "temperature_2m_min": [min(hp) if hp else tp],
+            "precipitation_sum": [round(sum(hr), 1)],
+            "wind_speed_10m_max": [max(hw) if hw else wd]
+        }
+    }).encode("utf-8")
+
+def _su(url, *a, **kw):
+    global _T
+    u = url.full_url if hasattr(url, "full_url") else str(url)
+    if u in _C and _t.time() - _C[u][0] < 1800:
+        return _R(_C[u][1], u)
+    with _L:
+        if u in _C and _t.time() - _C[u][0] < 1800:
+            return _R(_C[u][1], u)
+        w = 0.6 - (_t.time() - _T)
+        if w > 0: _t.sleep(w)
+        rq = url if hasattr(url, "full_url") else _uq.Request(u, headers={"User-Agent": "IACT-Maldives-StormMap/1.0"})
+        _T = _t.time()
+        try:
+            with _OP.open(rq, timeout=10) as r:
+                d = r.read()
+                _C[u] = (_t.time(), d)
+                return _R(d, u)
+        except Exception:
+            if "open-meteo.com" in u:
+                d = _met(u)
+                _C[u] = (_t.time(), d)
+                return _R(d, u)
+            if u in _C:
+                return _R(_C[u][1], u)
+            raise
+
+_uq.urlopen = _su
+urlopen = _su
+
 DB = sqlite3.connect("iact_weather.db", check_same_thread=False)
 DB.execute("CREATE TABLE IF NOT EXISTS obs(id INTEGER PRIMARY KEY, loc TEXT, ts TEXT, p REAL, w REAL, g REAL, r REAL, h REAL, c REAL, lvl TEXT)")
 try: DB.execute("ALTER TABLE obs ADD COLUMN c REAL DEFAULT 0")
