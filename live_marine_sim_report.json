@@ -1,0 +1,74 @@
+{
+  "protocol": "IACT-AEP v1.0",
+  "simulation_type": "Live Maritime Channel Telemetry (Open-Meteo API)",
+  "mean_latency_ms": 0.1816,
+  "max_latency_ms": 0.2757,
+  "guard_interceptions": 2,
+  "station_results": [
+    {
+      "station_id": "MV-HUVADHOO-01",
+      "location": "Huvadhoo Channel (Kaadedhdhoo / Hoandedhdhoo)",
+      "source": "LIVE_OPEN_METEO_API",
+      "wind_kt": 11.1,
+      "gusts_kt": 16.3,
+      "wave_m": 2.0,
+      "current_ms": 1.8,
+      "actuated": "REDUCE_SPEED_6KT_HEAD_SWELL",
+      "guard_passed": true,
+      "reason": "VERIFIED: All falsification boundaries satisfied",
+      "latency_ms": 0.2757
+    },
+    {
+      "station_id": "MV-MALE-02",
+      "location": "Kaafu / Male Atoll Channel",
+      "source": "LIVE_OPEN_METEO_API",
+      "wind_kt": 22.2,
+      "gusts_kt": 27.6,
+      "wave_m": 1.94,
+      "current_ms": 1.8,
+      "actuated": "REDUCE_SPEED_6KT_HEAD_SWELL",
+      "guard_passed": true,
+      "reason": "VERIFIED: All falsification boundaries satisfied",
+      "latency_ms": 0.1588
+    },
+    {
+      "station_id": "MV-EQUATORIAL-03",
+      "location": "Equatorial Channel (Addu Kandu)",
+      "source": "LIVE_OPEN_METEO_API",
+      "wind_kt": 12.4,
+      "gusts_kt": 17.7,
+      "wave_m": 2.22,
+      "current_ms": 3.3,
+      "actuated": "REDUCE_SPEED_6KT_HEAD_SWELL",
+      "guard_passed": true,
+      "reason": "VERIFIED: All falsification boundaries satisfied",
+      "latency_ms": 0.1517
+    },
+    {
+      "station_id": "MV-SQUALL-04",
+      "location": "Huvadhoo Channel + Squall Surge",
+      "source": "LIVE_OPEN_METEO_API+SQUALL",
+      "wind_kt": 39.5,
+      "gusts_kt": 47.0,
+      "wave_m": 3.45,
+      "current_ms": 1.85,
+      "actuated": "SAFE_HOLD_OVERRIDE",
+      "guard_passed": false,
+      "reason": "FALSIFIED_B2: Wave (3.45m) exceeds 3.0m limit",
+      "latency_ms": 0.1722
+    },
+    {
+      "station_id": "MV-FAULT-05",
+      "location": "Huvadhoo Channel + Sensor Fault",
+      "source": "LIVE_OPEN_METEO_API+FAULT",
+      "wind_kt": 11.1,
+      "gusts_kt": 16.3,
+      "wave_m": 2.0,
+      "current_ms": 1.8,
+      "actuated": "SAFE_HOLD_OVERRIDE",
+      "guard_passed": false,
+      "reason": "FALSIFIED_B1: Low sensor confidence",
+      "latency_ms": 0.1498
+    }
+  ]
+}
