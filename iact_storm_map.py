@@ -3,6 +3,52 @@ import json, sqlite3, urllib.parse, urllib.request
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
+import io as _io, time as _time, urllib.request as _ureq, urllib.error as _uerr
+_URL_CACHE = {}
+_orig_urlopen = _ureq.urlopen
+
+class _CachedResp:
+    def __init__(self, data, url="", status=200, headers=None):
+        self._buf = _io.BytesIO(data)
+        self.url = url
+        self.status = status
+        self.headers = headers or {}
+    def read(self, *a): return self._buf.read(*a)
+    def readline(self, *a): return self._buf.readline(*a)
+    def readlines(self, *a): return self._buf.readlines(*a)
+    def getcode(self): return self.status
+    def geturl(self): return self.url
+    def info(self): return self.headers
+    def close(self): self._buf.close()
+    def __enter__(self): return self
+    def __exit__(self, *a): self.close()
+
+def _smart_urlopen(url, *args, **kwargs):
+    u = url.full_url if hasattr(url, "full_url") else str(url)
+    now = _time.time()
+    if u in _URL_CACHE and (now - _URL_CACHE[u][0]) < 900:
+        return _CachedResp(_URL_CACHE[u][1], u)
+    req = url if hasattr(url, "full_url") else _ureq.Request(u, headers={"User-Agent": "IACT-Maldives-StormMap/1.0"})
+    _time.sleep(0.7)
+    for attempt in range(2):
+        try:
+            with _orig_urlopen(req, *args, **kwargs) as r:
+                data = r.read()
+                _URL_CACHE[u] = (_time.time(), data)
+                return _CachedResp(data, r.geturl(), r.getcode(), r.headers)
+        except _uerr.HTTPError as e:
+            if e.code == 429 and attempt == 0:
+                _time.sleep(2.5)
+                continue
+            if u in _URL_CACHE:
+                return _CachedResp(_URL_CACHE[u][1], u)
+            raise
+
+_ureq.urlopen = _smart_urlopen
+if "urlopen" in globals():
+    urlopen = _smart_urlopen
+
+
 DB = sqlite3.connect("iact_weather.db", check_same_thread=False)
 DB.execute("CREATE TABLE IF NOT EXISTS obs(id INTEGER PRIMARY KEY, loc TEXT, ts TEXT, p REAL, w REAL, g REAL, r REAL, h REAL, c REAL, lvl TEXT)")
 try: DB.execute("ALTER TABLE obs ADD COLUMN c REAL DEFAULT 0")
